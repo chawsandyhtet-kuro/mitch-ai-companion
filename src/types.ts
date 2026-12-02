@@ -5,5 +5,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   boundaryTriggered?: boolean;
+  isError?: boolean;
+  retryPrompt?: string;
   timestamp: string;
 }

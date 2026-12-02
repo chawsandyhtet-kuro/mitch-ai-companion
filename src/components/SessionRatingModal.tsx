@@ -75,6 +75,12 @@ export function SessionRatingModal({
     onGoToPlay?.();
   };
 
+  const handleCloseModal = () => {
+    setSelectedScore(null);
+    setSubmitted(false);
+    onClose();
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-black/70 p-4 backdrop-blur-sm"
@@ -85,8 +91,8 @@ export function SessionRatingModal({
       <div className="relative w-full max-w-lg rounded-3xl border border-slate-200 bg-white p-6 shadow-xl sm:p-7 dark:border-slate-700 dark:bg-[#131E23]">
         <button
           type="button"
-          onClick={onClose}
-          aria-label="Close rating dialog"
+          onClick={handleCloseModal}
+          aria-label="Close and return to Home"
           className="absolute top-4 right-4 inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
         >
           <X className="h-4 w-4" />
@@ -152,7 +158,7 @@ export function SessionRatingModal({
         <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:flex-wrap sm:justify-end">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseModal}
             className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-[#1B2930] dark:text-slate-200 dark:hover:bg-[#22333B] whitespace-nowrap cursor-pointer"
           >
             Close

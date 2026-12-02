@@ -193,6 +193,7 @@ export default function App() {
               queuedPrompt={queuedPrompt}
               onConsumeQueuedPrompt={() => setQueuedPrompt(null)}
               onGoToPlay={() => handleSelectTab("play")}
+              onGoHome={() => handleSelectTab("home")}
             />
           </div>
 

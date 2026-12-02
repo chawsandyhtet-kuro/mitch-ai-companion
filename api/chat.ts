@@ -149,8 +149,9 @@ async function generateWithFallback(
     thinkingLevel?: ThinkingLevel;
     timeoutMs: number;
   }> = [
-    { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 6500 },
-    { model: "gemini-3.1-flash-lite", timeoutMs: 6500 },
+    { model: "gemini-3.5-flash-lite", timeoutMs: 8500 },
+    { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 4500 },
+    { model: "gemini-3.1-flash-lite", timeoutMs: 4500 },
   ];
 
   let lastError: unknown;
@@ -199,10 +200,6 @@ async function generateWithFallback(
 
       if (!isTransient && i === 0) {
         throw err;
-      }
-
-      if (i < attempts.length - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
       }
     }
   }

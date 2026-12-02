@@ -19,6 +19,7 @@ interface ChatWorkspaceProps {
   queuedPrompt?: string | null;
   onConsumeQueuedPrompt?: () => void;
   onGoToPlay?: () => void;
+  onGoHome?: () => void;
 }
 
 const INITIAL_ASSISTANT_MESSAGE: ChatMessage = {
@@ -63,13 +64,13 @@ export function ChatWorkspace({
   queuedPrompt,
   onConsumeQueuedPrompt,
   onGoToPlay,
+  onGoHome,
 }: ChatWorkspaceProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([
     INITIAL_ASSISTANT_MESSAGE,
   ]);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [hasTenMinTriggered, setHasTenMinTriggered] = useState(false);
@@ -136,26 +137,40 @@ export function ChatWorkspace({
     setIsRatingModalOpen(true);
   };
 
-  const sendMessage = async (textToSend: string) => {
+  const sendMessage = async (
+    textToSend: string,
+    options?: { retryErrorId?: string; forceFresh?: boolean }
+  ) => {
     const trimmed = textToSend.trim();
-    if (!trimmed || isLoading || isSessionEnded) return;
+    if (!trimmed || isLoading || (isSessionEnded && !options?.forceFresh)) return;
 
-    const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content: trimmed,
-      timestamp: formatDuration(elapsedSeconds),
-    };
+    const baseMessages = options?.forceFresh
+      ? [INITIAL_ASSISTANT_MESSAGE]
+      : options?.retryErrorId
+      ? messages.filter((m) => m.id !== options.retryErrorId)
+      : messages;
 
-    const updatedHistory = [...messages, userMsg];
+    const updatedHistory = options?.retryErrorId
+      ? baseMessages
+      : [
+          ...baseMessages,
+          {
+            id: `user-${Date.now()}`,
+            role: "user" as const,
+            content: trimmed,
+            timestamp: formatDuration(options?.forceFresh ? 0 : elapsedSeconds),
+          },
+        ];
+
     setMessages(updatedHistory);
-    setInputValue("");
-    setErrorMessage(null);
+    if (!options?.retryErrorId) {
+      setInputValue("");
+    }
     setIsLoading(true);
 
     try {
       const apiMessages = updatedHistory
-        .filter((m) => m.id !== INITIAL_ASSISTANT_MESSAGE.id)
+        .filter((m) => m.id !== INITIAL_ASSISTANT_MESSAGE.id && !m.isError)
         .map((m) => ({
           role: m.role,
           content: m.content,
@@ -181,7 +196,7 @@ export function ChatWorkspace({
       } catch {
         const statusHint = response.status ? ` (HTTP ${response.status})` : "";
         throw new Error(
-          `Mitch's server returned an unexpected response${statusHint}. If deployed on Vercel, ensure /api/chat is deployed and GEMINI_API_KEY is set in Environment Variables.`
+          `Mitch couldn't reach the server${statusHint}. If deployed on Vercel, verify GEMINI_API_KEY is set in Environment Variables.`
         );
       }
 
@@ -205,7 +220,15 @@ export function ChatWorkspace({
         err instanceof Error
           ? err.message
           : "Network error while contacting Mitch.";
-      setErrorMessage(msg);
+      const errorReplyMsg: ChatMessage = {
+        id: `mitch-err-${Date.now()}`,
+        role: "assistant",
+        content: msg,
+        isError: true,
+        retryPrompt: trimmed,
+        timestamp: formatDuration(elapsedSeconds),
+      };
+      setMessages((prev) => [...prev, errorReplyMsg]);
     } finally {
       setIsLoading(false);
     }
@@ -215,7 +238,12 @@ export function ChatWorkspace({
     if (queuedPrompt && queuedPrompt.trim()) {
       const prompt = queuedPrompt;
       onConsumeQueuedPrompt?.();
-      void sendMessage(prompt);
+      if (isSessionEnded) {
+        handleResetSession();
+        void sendMessage(prompt, { forceFresh: true });
+      } else {
+        void sendMessage(prompt);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queuedPrompt]);
@@ -228,7 +256,16 @@ export function ChatWorkspace({
     setIsSessionEnded(false);
     setReachedThirtyMinCap(false);
     setIsRatingModalOpen(false);
-    setErrorMessage(null);
+  };
+
+  const handleCloseRatingToHome = () => {
+    handleResetSession();
+    onGoHome?.();
+  };
+
+  const handleGoToPlayFromRating = () => {
+    handleResetSession();
+    onGoToPlay?.();
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -366,7 +403,31 @@ export function ChatWorkspace({
                           <span>Platonic Boundary Kept</span>
                         </div>
                       )}
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      {!isUser && msg.isError ? (
+                        <div className="space-y-2">
+                          <div className="flex items-start gap-2 text-rose-700 dark:text-rose-300">
+                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                            <p className="whitespace-pre-wrap">{msg.content}</p>
+                          </div>
+                          {msg.retryPrompt && (
+                            <button
+                              type="button"
+                              disabled={isLoading || isSessionEnded}
+                              onClick={() =>
+                                void sendMessage(msg.retryPrompt!, {
+                                  retryErrorId: msg.id,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-800 transition-colors hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-200 cursor-pointer disabled:opacity-50"
+                            >
+                              <RotateCcw className="h-3 w-3 shrink-0" />
+                              <span>Retry</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                      )}
                       <div
                         className={`mt-1.5 text-[11px] font-mono tabular-nums ${
                           isUser
@@ -386,16 +447,6 @@ export function ChatWorkspace({
                   <div className="rounded-2xl rounded-bl-sm bg-white px-4 py-3 text-sm text-slate-600 shadow-xs dark:bg-[#203238] dark:text-slate-300">
                     Mitch is thinking...
                   </div>
-                </div>
-              )}
-
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/60 dark:text-rose-200"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-300" />
-                  <span>{errorMessage}</span>
                 </div>
               )}
 
@@ -525,8 +576,8 @@ export function ChatWorkspace({
         formattedTime={formattedClock}
         reachedThirtyMinCap={reachedThirtyMinCap}
         onStartNewSession={handleResetSession}
-        onGoToPlay={onGoToPlay}
-        onClose={() => setIsRatingModalOpen(false)}
+        onGoToPlay={onGoToPlay ? handleGoToPlayFromRating : undefined}
+        onClose={handleCloseRatingToHome}
       />
     </section>
   );

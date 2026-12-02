@@ -157,9 +157,9 @@ interface GeminiCallOptions {
 
 async function generateWithRetry(ai: GoogleGenAI, options: GeminiCallOptions) {
   const attempts: Array<{ model: string; thinkingLevel?: ThinkingLevel; timeoutMs: number }> = [
-    { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 9000 },
-    { model: "gemini-3.1-flash-lite", timeoutMs: 9500 },
+    { model: "gemini-3.5-flash-lite", timeoutMs: 18000 },
     { model: "gemini-4-hydrogen", thinkingLevel: ThinkingLevel.LOW, timeoutMs: 10000 },
+    { model: "gemini-3.1-flash-lite", timeoutMs: 10000 },
   ];
   const attemptErrors: string[] = [];
   let lastError: unknown;
@@ -214,9 +214,10 @@ async function generateWithRetry(ai: GoogleGenAI, options: GeminiCallOptions) {
         throw err;
       }
 
-      if (i < attempts.length - 1) {
-        const delayMs = 900 * Math.pow(2, i);
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      const nextIsSameModel =
+        i + 1 < attempts.length && attempts[i + 1].model === model;
+      if (nextIsSameModel) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
       }
     }
   }
@@ -267,6 +268,12 @@ function sendGeminiError(res: express.Response, err: unknown, label: string) {
     return res.status(503).json({
       error:
         "The AI service is temporarily experiencing high demand. Please try again in a moment.",
+    });
+  }
+
+  if (lower.includes("timed out") || lower.includes("timeout")) {
+    return res.status(504).json({
+      error: "Mitch took a little too long to respond. Please try sending again.",
     });
   }
 
