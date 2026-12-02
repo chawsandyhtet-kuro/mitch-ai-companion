@@ -179,8 +179,9 @@ export function ChatWorkspace({
       try {
         data = rawText ? (JSON.parse(rawText) as typeof data) : {};
       } catch {
+        const statusHint = response.status ? ` (HTTP ${response.status})` : "";
         throw new Error(
-          "Mitch's server is still warming up or returned an unexpected response. Please try sending again in a moment."
+          `Mitch's server returned an unexpected response${statusHint}. If deployed on Vercel, ensure /api/chat is deployed and GEMINI_API_KEY is set in Environment Variables.`
         );
       }
 
